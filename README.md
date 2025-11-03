@@ -27,9 +27,9 @@ Training ResNet50 on ImageNet from scratch achieving **77.09% Top-1 accuracy** u
 
 ```bash
 # Launch p4d.24xlarge spot instance with:
-# - Ubuntu 22.04 Deep Learning AMI
-# - 500GB root EBS volume
-# - Attach 1TB EBS volume for ImageNet data
+# - Ubuntu 24.04 Deep Learning AMI
+# - 200GB root EBS volume
+# - Attach 300 EBS volume for ImageNet data
 # - Security group allowing SSH
 ```
 
@@ -44,8 +44,8 @@ lsblk
 
 # Expected output:
 # NAME         MAJ:MIN RM   SIZE RO TYPE MOUNTPOINTS
-# nvme0n1      259:0    0   500G  0 disk /
-# nvme1n1      259:1    0     1T  0 disk     <-- This is your EBS volume
+# nvme0n1      259:0    0   200G  0 disk /
+# nvme1n1      259:1    0   300G  0 disk     <-- This is your EBS volume
 
 # Create mount point
 sudo mkdir -p /data
