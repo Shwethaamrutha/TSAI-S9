@@ -374,7 +374,7 @@ source ~/.bashrc
 pip3 install torch torchvision --index-url https://download.pytorch.org/whl/cu118
 
 # Install HuggingFace CLI for dataset download
-pip3 install huggingface-hub
+pip install -U "huggingface_hub[cli]"
 
 # Verify installation
 python3 -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA available: {torch.cuda.is_available()}'); print(f'GPU count: {torch.cuda.device_count()}')"
@@ -397,11 +397,11 @@ cd /data/imagenet
 # Login to HuggingFace (get token from https://huggingface.co/settings/tokens)
 # Note: You need to request access to ImageNet dataset first at:
 # https://huggingface.co/datasets/imagenet-1k
-huggingface-cli login
+hf auth login
 
 # Download ImageNet-1k dataset as Parquet files (~150GB compressed, takes 2-4 hours)
 # The dataset will be extracted to proper train/val folder structure automatically
-huggingface-cli download \
+hf download \
     --repo-type dataset \
     imagenet-1k \
     --local-dir ./imagenet-raw \
