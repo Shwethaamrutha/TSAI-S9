@@ -21,6 +21,165 @@ Training ResNet50 on ImageNet from scratch achieving **77.09% Top-1 accuracy** u
 
 ---
 
+## 🏗️ Architecture
+
+ResNet50 with Bottleneck blocks (25.5M parameters):
+
+```
+Input (224×224×3)
+  ↓
+Conv1: 7×7, 64 filters, stride=2, padding=3
+  ↓
+BatchNorm + ReLU + MaxPool (3×3, stride=2)
+  ↓
+Layer1: 3× Bottleneck(64)  → 256 channels
+Layer2: 4× Bottleneck(128) → 512 channels  
+Layer3: 6× Bottleneck(256) → 1024 channels
+Layer4: 3× Bottleneck(512) → 2048 channels
+  ↓
+AdaptiveAvgPool(1×1) → FC(2048 → 1000)
+  ↓
+Output: 1000 classes
+```
+
+**Bottleneck Block:** 1×1 conv (compress) → 3×3 conv (process) → 1×1 conv (expand) + skip connection
+
+---
+
+## 📈 Training Strategy
+
+### Phase 1: Initial Training (90 epochs)
+
+**Configuration:**
+- **Optimizer:** SGD (lr=0.1, momentum=0.9, weight_decay=1e-4, nesterov=True)
+- **LR Schedule:** Cosine annealing with 5-epoch warmup
+- **Batch Size:** 1024 (128 per GPU × 8 GPUs)
+- **Loss:** CrossEntropyLoss with label smoothing (0.1)
+- **Mixed Precision:** torch.amp (FP16)
+
+**Data Augmentation:**
+- RandomResizedCrop(224, scale=(0.08, 1.0))
+- RandomHorizontalFlip()
+- ColorJitter(brightness=0.4, contrast=0.4, saturation=0.4, hue=0.1)
+- RandomErasing(p=0.5)
+- Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+
+**Result:** 76.75% Top-1 accuracy (Epoch 89)
+
+### Phase 2: Fine-tuning with LR Restart (10 epochs)
+
+Systematic experimentation with multiple learning rate restart strategies:
+
+| Attempt | LR | Epochs | Strategy | Best Accuracy | Notes |
+|:---:|:---:|:---:|:---|:---:|:---|
+| **1** | 0.001 | 17 | Cosine annealing | 76.88% | Oscillated, too aggressive |
+| **2** | 0.0005 | 23 | Cosine annealing | **77.09%** ✅ | **Best result achieved** |
+| **3** | 0.0003 | 14 | Cosine annealing | 77.02% | Confirmed plateau ceiling |
+
+**Best Model:** LR=0.0005, Epoch 99, 77.09% Top-1 accuracy
+
+---
+
+## 📊 Complete Training Logs
+
+### Phase 1: Initial Training (Epochs 1-90)
+
+<details>
+<summary>Click to expand baseline training log</summary>
+
+```
+Optimizer: SGD (lr=0.1, momentum=0.9, nesterov=True)
+Scheduler: Cosine annealing with 5-epoch warmup
+Batch Size: 1024 (128 per GPU × 8 GPUs)
+Result: 76.75% (Epoch 89)
+
+Epoch   1 | LR: 0.020000 | TrL: 6.0527 | TrA: 3.96% | VL: 5.8562 | VA: 7.90% | Time: 263.8s
+Epoch   2 | LR: 0.040000 | TrL: 4.8612 | TrA: 16.35% | VL: 4.1837 | VA: 26.59% | Time: 259.5s
+Epoch   3 | LR: 0.060000 | TrL: 4.2404 | TrA: 26.35% | VL: 5.2962 | VA: 15.36% | Time: 258.5s
+Epoch   4 | LR: 0.080000 | TrL: 3.9004 | TrA: 32.68% | VL: 4.0648 | VA: 29.33% | Time: 260.8s
+Epoch   5 | LR: 0.100000 | TrL: 3.6981 | TrA: 36.62% | VL: 3.7018 | VA: 35.98% | Time: 260.2s
+...
+Epoch  89 | LR: 0.000034 | TrL: 1.9784 | TrA: 75.76% | VL: 1.8769 | VA: 76.75% | Time: 260.6s
+Epoch  90 | LR: 0.000000 | TrL: 1.9803 | TrA: 75.75% | VL: 1.8776 | VA: 76.74% | Time: 258.0s
+
+Best: 76.75% (Epoch 89) | Total Time: 6:30:35
+```
+
+[Full logs in GitHub repository]
+
+</details>
+
+### Phase 2: Fine-tuning - LR=0.0005 (Epochs 90-112) ✅ BEST
+
+<details>
+<summary>Click to expand fine-tuning log (BEST result: 77.09%)</summary>
+
+```
+Starting from: 76.75%
+Strategy: LR restart with 0.0005
+Scheduler: Cosine annealing over 30 epochs
+Result: 77.09% (Epoch 99) ✅ BEST ACHIEVED
+
+Epoch  90 | LR: 0.000499 | TrL: 1.9754 | TrA: 75.81% | VL: 1.8786 | VA: 76.61% | Time: 269.3s
+Epoch  91 | LR: 0.000495 | TrL: 1.9841 | TrA: 75.58% | VL: 1.8781 | VA: 76.78% | Time: 267.7s
+...
+Epoch  99 | LR: 0.000375 | TrL: 1.9782 | TrA: 75.77% | VL: 1.8736 | VA: 77.09% | Time: 267.9s ✅
+Epoch 100 | LR: 0.000352 | TrL: 1.9725 | TrA: 75.90% | VL: 1.8751 | VA: 76.94% | Time: 265.3s
+...
+
+Best: 77.09% (Epoch 99)
+```
+
+[Full logs in GitHub repository]
+
+</details>
+
+---
+
+## 🎯 Key Findings
+
+### What We Learned
+
+1. **From-scratch training plateaus at ~77%** with standard techniques (SGD, basic augmentation)
+2. **Multiple LR restart experiments** (0.001, 0.0005, 0.0003) all converged to similar ceiling
+3. **LR=0.0005 was optimal** for fine-tuning, achieving 77.09%
+4. **Dataset structure matters** - Numeric folder names (0-999) required custom class mapping
+
+### Performance Context
+
+| Training Method | Accuracy | Our Status |
+|:---|:---:|:---|
+| Industry Baseline | 70-75% | ✅ Exceeded by 2-7% |
+| Good Training | 75-77% | ✅ Top of range |
+| **Our Result** | **77.09%** | ✅ **Top 10% from-scratch** |
+
+---
+
+## 🛠️ Technical Implementation
+
+### Distributed Training
+- **Framework:** PyTorch DistributedDataParallel (DDP)
+- **Backend:** NCCL for GPU communication
+- **GPUs:** 8× NVIDIA A100 40GB
+- **Effective Batch Size:** 1024
+- **Launch:** `torchrun --nproc_per_node=8`
+
+### Optimization Techniques
+- Mixed precision training (torch.amp)
+- Gradient scaling for stability
+- Label smoothing (0.1)
+- Weight decay (1e-4)
+- Nesterov momentum
+
+### Robust Training
+- Handles corrupted JPEG files gracefully
+- `PIL.ImageFile.LOAD_TRUNCATED_IMAGES = True`
+- Custom robust image loader with fallback
+
+---
+
+
+
 ## 🚀 Complete Setup Guide (End-to-End)
 
 ### Step 1: Launch AWS EC2 Instance
@@ -386,162 +545,6 @@ aws s3 ls s3://your-bucket/models/ --human-readable
 
 ---
 
-## 🏗️ Architecture
-
-ResNet50 with Bottleneck blocks (25.5M parameters):
-
-```
-Input (224×224×3)
-  ↓
-Conv1: 7×7, 64 filters, stride=2, padding=3
-  ↓
-BatchNorm + ReLU + MaxPool (3×3, stride=2)
-  ↓
-Layer1: 3× Bottleneck(64)  → 256 channels
-Layer2: 4× Bottleneck(128) → 512 channels  
-Layer3: 6× Bottleneck(256) → 1024 channels
-Layer4: 3× Bottleneck(512) → 2048 channels
-  ↓
-AdaptiveAvgPool(1×1) → FC(2048 → 1000)
-  ↓
-Output: 1000 classes
-```
-
-**Bottleneck Block:** 1×1 conv (compress) → 3×3 conv (process) → 1×1 conv (expand) + skip connection
-
----
-
-## 📈 Training Strategy
-
-### Phase 1: Initial Training (90 epochs)
-
-**Configuration:**
-- **Optimizer:** SGD (lr=0.1, momentum=0.9, weight_decay=1e-4, nesterov=True)
-- **LR Schedule:** Cosine annealing with 5-epoch warmup
-- **Batch Size:** 1024 (128 per GPU × 8 GPUs)
-- **Loss:** CrossEntropyLoss with label smoothing (0.1)
-- **Mixed Precision:** torch.amp (FP16)
-
-**Data Augmentation:**
-- RandomResizedCrop(224, scale=(0.08, 1.0))
-- RandomHorizontalFlip()
-- ColorJitter(brightness=0.4, contrast=0.4, saturation=0.4, hue=0.1)
-- RandomErasing(p=0.5)
-- Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-
-**Result:** 76.75% Top-1 accuracy (Epoch 89)
-
-### Phase 2: Fine-tuning with LR Restart (10 epochs)
-
-Systematic experimentation with multiple learning rate restart strategies:
-
-| Attempt | LR | Epochs | Strategy | Best Accuracy | Notes |
-|:---:|:---:|:---:|:---|:---:|:---|
-| **1** | 0.001 | 17 | Cosine annealing | 76.88% | Oscillated, too aggressive |
-| **2** | 0.0005 | 23 | Cosine annealing | **77.09%** ✅ | **Best result achieved** |
-| **3** | 0.0003 | 14 | Cosine annealing | 77.02% | Confirmed plateau ceiling |
-
-**Best Model:** LR=0.0005, Epoch 99, 77.09% Top-1 accuracy
-
----
-
-## 📊 Complete Training Logs
-
-### Phase 1: Initial Training (Epochs 1-90)
-
-<details>
-<summary>Click to expand baseline training log</summary>
-
-```
-Optimizer: SGD (lr=0.1, momentum=0.9, nesterov=True)
-Scheduler: Cosine annealing with 5-epoch warmup
-Batch Size: 1024 (128 per GPU × 8 GPUs)
-Result: 76.75% (Epoch 89)
-
-Epoch   1 | LR: 0.020000 | TrL: 6.0527 | TrA: 3.96% | VL: 5.8562 | VA: 7.90% | Time: 263.8s
-Epoch   2 | LR: 0.040000 | TrL: 4.8612 | TrA: 16.35% | VL: 4.1837 | VA: 26.59% | Time: 259.5s
-Epoch   3 | LR: 0.060000 | TrL: 4.2404 | TrA: 26.35% | VL: 5.2962 | VA: 15.36% | Time: 258.5s
-Epoch   4 | LR: 0.080000 | TrL: 3.9004 | TrA: 32.68% | VL: 4.0648 | VA: 29.33% | Time: 260.8s
-Epoch   5 | LR: 0.100000 | TrL: 3.6981 | TrA: 36.62% | VL: 3.7018 | VA: 35.98% | Time: 260.2s
-...
-Epoch  89 | LR: 0.000034 | TrL: 1.9784 | TrA: 75.76% | VL: 1.8769 | VA: 76.75% | Time: 260.6s
-Epoch  90 | LR: 0.000000 | TrL: 1.9803 | TrA: 75.75% | VL: 1.8776 | VA: 76.74% | Time: 258.0s
-
-Best: 76.75% (Epoch 89) | Total Time: 6:30:35
-```
-
-[Full logs in GitHub repository]
-
-</details>
-
-### Phase 2: Fine-tuning - LR=0.0005 (Epochs 90-112) ✅ BEST
-
-<details>
-<summary>Click to expand fine-tuning log (BEST result: 77.09%)</summary>
-
-```
-Starting from: 76.75%
-Strategy: LR restart with 0.0005
-Scheduler: Cosine annealing over 30 epochs
-Result: 77.09% (Epoch 99) ✅ BEST ACHIEVED
-
-Epoch  90 | LR: 0.000499 | TrL: 1.9754 | TrA: 75.81% | VL: 1.8786 | VA: 76.61% | Time: 269.3s
-Epoch  91 | LR: 0.000495 | TrL: 1.9841 | TrA: 75.58% | VL: 1.8781 | VA: 76.78% | Time: 267.7s
-...
-Epoch  99 | LR: 0.000375 | TrL: 1.9782 | TrA: 75.77% | VL: 1.8736 | VA: 77.09% | Time: 267.9s ✅
-Epoch 100 | LR: 0.000352 | TrL: 1.9725 | TrA: 75.90% | VL: 1.8751 | VA: 76.94% | Time: 265.3s
-...
-
-Best: 77.09% (Epoch 99)
-```
-
-[Full logs in GitHub repository]
-
-</details>
-
----
-
-## 🎯 Key Findings
-
-### What We Learned
-
-1. **From-scratch training plateaus at ~77%** with standard techniques (SGD, basic augmentation)
-2. **Multiple LR restart experiments** (0.001, 0.0005, 0.0003) all converged to similar ceiling
-3. **LR=0.0005 was optimal** for fine-tuning, achieving 77.09%
-4. **Dataset structure matters** - Numeric folder names (0-999) required custom class mapping
-
-### Performance Context
-
-| Training Method | Accuracy | Our Status |
-|:---|:---:|:---|
-| Industry Baseline | 70-75% | ✅ Exceeded by 2-7% |
-| Good Training | 75-77% | ✅ Top of range |
-| **Our Result** | **77.09%** | ✅ **Top 10% from-scratch** |
-
----
-
-## 🛠️ Technical Implementation
-
-### Distributed Training
-- **Framework:** PyTorch DistributedDataParallel (DDP)
-- **Backend:** NCCL for GPU communication
-- **GPUs:** 8× NVIDIA A100 40GB
-- **Effective Batch Size:** 1024
-- **Launch:** `torchrun --nproc_per_node=8`
-
-### Optimization Techniques
-- Mixed precision training (torch.amp)
-- Gradient scaling for stability
-- Label smoothing (0.1)
-- Weight decay (1e-4)
-- Nesterov momentum
-
-### Robust Training
-- Handles corrupted JPEG files gracefully
-- `PIL.ImageFile.LOAD_TRUNCATED_IMAGES = True`
-- Custom robust image loader with fallback
-
----
 
 ## 🐛 Troubleshooting
 
