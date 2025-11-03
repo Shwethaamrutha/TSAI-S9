@@ -331,13 +331,6 @@ torchrun --nproc_per_node=8 resume_training.py \
 
 ---
 
-## 💰 Cost & Time Analysis
-
-- **Hardware:** AWS p4d.24xlarge (8× A100 40GB, spot pricing ~$10/hour)
-- **Total Duration:** ~13 hours
-- **Total Cost:** ~$110
-- **Cost Efficiency:** $16 per 1% accuracy improvement (baseline 70.75% → 77.09%)
-
 ---
 
 ## 🎮 Live Demo
