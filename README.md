@@ -12,11 +12,11 @@ Training ResNet50 on ImageNet from scratch achieving **77.09% Top-1 accuracy** u
 | **Dataset** | ImageNet (1.2M images, 1000 classes) |
 | **Training Type** | From Scratch (no pretrained weights) |
 | **Final Accuracy** | **77.09%** (Top-1) |
-| **Training Time** | ~13 hours |
+| **Training Time** | 7.25 hours |
 | **Hardware** | AWS p4d.24xlarge (8× A100 40GB) |
 | **Total Parameters** | 25,557,032 |
 | **Batch Size** | 1024 (128 per GPU) |
-| **Total Epochs** | 141 (90 initial + 51 fine-tuning) |
+| **Total Epochs** | 100 (90 initial + 10 fine-tuning) |
 
 ---
 
